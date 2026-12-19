@@ -1,0 +1,192 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  MARKETING
+  ADMISSIONS_ADVISOR
+}
+
+enum CampaignStatus {
+  BRIEF_CREATED
+  RECOMMENDATIONS_READY
+  PLAN_APPROVED
+  DRAFTS_READY
+  LAUNCHED
+}
+
+enum AssetType {
+  AD_COPY
+  LANDING_PAGE
+  REGISTRATION_FORM
+}
+
+enum AssetStatus {
+  DRAFT
+  APPROVED
+  NEEDS_REVISION
+}
+
+model User {
+  id                      String     @id @default(cuid())
+  name                    String
+  email                   String     @unique
+  passwordHash            String
+  role                    UserRole   @default(MARKETING)
+  institution             String     @default("Connected University")
+  emailVerified         Boolean    @default(false)
+  verificationCodeHash  String?
+  verificationToken     String?    @unique
+  verificationExpiresAt DateTime?
+  createdAt             DateTime   @default(now())
+  updatedAt               DateTime   @updatedAt
+
+  sessions  Session[]
+  campaigns Campaign[]
+  auditLogs AuditLog[]
+
+  @@index([email])
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  tokenHash String   @unique
+  userId    String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Campaign {
+  id               String         @id @default(cuid())
+  userId           String
+  eventType        String
+  program          String
+  title            String
+  eventDate        String
+  audience         String
+  registrationGoal Int
+  paidBudget       Float
+  status           CampaignStatus @default(BRIEF_CREATED)
+  generatorUsed    String         @default("template")
+  planApprovedAt   DateTime?
+  planApprovedBy   String?
+  launchedAt       DateTime?
+  launchedBy       String?
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  user            User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  recommendations ChannelRecommendation[]
+  assets          Asset[]
+  launchEntries   LaunchEntry[]
+  chatMessages    ChatMessage[]
+  auditLogs       AuditLog[]
+
+  @@index([userId])
+  @@index([status])
+}
+
+model ChannelRecommendation {
+  id                     String   @id @default(cuid())
+  campaignId             String
+  channel                String
+  channelLabel           String
+  audience               String
+  reason                 String
+  costPerRegistration    Float
+  budget                 Float
+  estimatedRegistrations Int
+  isSelected             Boolean  @default(false)
+  isApproved             Boolean  @default(false)
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+
+  campaign Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  @@index([campaignId])
+}
+
+model Asset {
+  id               String      @id @default(cuid())
+  campaignId       String
+  recommendationId String?
+  type             AssetType
+  channel          String?
+  title            String
+  content          Json
+  status           AssetStatus @default(DRAFT)
+  violations       Json        @default("[]")
+  generatorUsed    String      @default("template")
+  version          Int         @default(1)
+  approvedAt       DateTime?
+  approvedBy       String?
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
+
+  campaign Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  @@index([campaignId])
+  @@index([type])
+}
+
+model LaunchEntry {
+  id                     String   @id @default(cuid())
+  campaignId             String
+  channel                String
+  channelLabel           String
+  externalCampaignId     String
+  budget                 Float
+  estimatedRegistrations Int
+  trackingUrl            String
+  status                 String   @default("LIVE")
+  launchedAt             DateTime @default(now())
+
+  campaign Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  @@index([campaignId])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  userId     String?
+  userEmail  String
+  userName   String
+  userRole   String
+  campaignId String?
+  action     String
+  entityType String
+  entityId   String?
+  details    Json
+  createdAt  DateTime @default(now())
+
+  user     User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  campaign Campaign? @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+
+  @@index([campaignId])
+  @@index([userId])
+  @@index([createdAt])
+}
+
+model ChatMessage {
+  id            String   @id @default(cuid())
+  campaignId    String?
+  userId        String
+  role          String
+  content       String
+  pendingAction Json?
+  createdAt     DateTime @default(now())
+
+  campaign Campaign? @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  @@index([campaignId])
+  @@index([userId])
+}
